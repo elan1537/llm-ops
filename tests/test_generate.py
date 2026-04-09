@@ -182,3 +182,44 @@ class TestMain:
         parsed = yaml.safe_load(output_path.read_text())
         assert "test-model" in parsed["services"]
         assert "gateway" in parsed["services"]
+
+
+class TestLoadProfile:
+    def test_loads_profile_from_profiles_dir(self, tmp_path, monkeypatch):
+        from generate import load_profile
+        import generate as gen_module
+        profiles_dir = tmp_path / "profiles"
+        profiles_dir.mkdir()
+        data = {
+            "global": {"model_base_path": "/mnt/models", "vllm_image": "vllm/vllm-openai:latest", "gateway_port": 8000, "api_key": ""},
+            "models": {"m": {"enabled": True, "model_id": "org/m", "model_path": "m", "port": 8001, "gpus": [0], "tensor_parallel": 1, "dtype": "bfloat16", "quantization": None, "max_model_len": 8192, "gpu_memory_utilization": 0.9, "max_num_seqs": 64, "max_num_batched_tokens": 8192, "swap_space": 4, "extra_args": []}},
+        }
+        (profiles_dir / "myprofile.yaml").write_text(yaml.dump(data))
+        monkeypatch.setattr(gen_module, "PROFILES_DIR", profiles_dir)
+        config = load_profile("myprofile")
+        assert config["global"]["gateway_port"] == 8000
+        assert "m" in config["models"]
+
+    def test_missing_profile_raises_with_available_list(self, tmp_path, monkeypatch, capsys):
+        from generate import load_profile
+        import generate as gen_module
+        profiles_dir = tmp_path / "profiles"
+        profiles_dir.mkdir()
+        (profiles_dir / "alpha.yaml").write_text("global: {}\nmodels: {}\n")
+        (profiles_dir / "beta.yaml").write_text("global: {}\nmodels: {}\n")
+        monkeypatch.setattr(gen_module, "PROFILES_DIR", profiles_dir)
+        with pytest.raises(SystemExit):
+            load_profile("nonexistent")
+        err = capsys.readouterr().err
+        assert "alpha" in err and "beta" in err
+
+    def test_invalid_profile_name_rejected(self, tmp_path, monkeypatch):
+        from generate import load_profile
+        import generate as gen_module
+        monkeypatch.setattr(gen_module, "PROFILES_DIR", tmp_path)
+        with pytest.raises(SystemExit):
+            load_profile("../etc/passwd")
+        with pytest.raises(SystemExit):
+            load_profile("Has/Slash")
+        with pytest.raises(SystemExit):
+            load_profile("UPPER")

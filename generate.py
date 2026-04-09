@@ -7,6 +7,9 @@ import argparse
 from pathlib import Path
 import yaml
 
+PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
+_PROFILE_NAME_RE = __import__("re").compile(r"^[a-z0-9][a-z0-9.-]*$")
+
 
 def load_config(config_path: str) -> dict:
     with open(config_path) as f:
@@ -22,6 +25,22 @@ def load_config(config_path: str) -> dict:
             print(f"Error: 'global.{key}' missing in config", file=sys.stderr)
             sys.exit(1)
     return config
+
+
+def load_profile(name: str) -> dict:
+    if not _PROFILE_NAME_RE.match(name):
+        print(f"Error: invalid profile name '{name}' (lowercase letters, digits, dots, hyphens only)", file=sys.stderr)
+        sys.exit(1)
+    profile_path = PROFILES_DIR / f"{name}.yaml"
+    if not profile_path.exists():
+        available = sorted(p.stem for p in PROFILES_DIR.glob("*.yaml"))
+        print(f"Error: profile '{name}' not found in {PROFILES_DIR}", file=sys.stderr)
+        if available:
+            print(f"Available profiles: {', '.join(available)}", file=sys.stderr)
+        else:
+            print("No profiles available.", file=sys.stderr)
+        sys.exit(1)
+    return load_config(str(profile_path))
 
 
 def _enabled_models(config: dict) -> dict:
