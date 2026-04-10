@@ -303,3 +303,25 @@ class TestCLI:
         monkeypatch.setattr("sys.argv", ["generate.py", "--profile", "alpha", "--config", "models.yaml"])
         with pytest.raises(SystemExit):
             main()
+
+
+class TestMigrationRegression:
+    def test_qwen_default_profile_matches_models_yaml(self):
+        """Loading qwen-default.yaml produces the same services dict as models.yaml,
+        ignoring the gateway volume mount which intentionally differs."""
+        from generate import load_config, load_profile, generate_compose
+        legacy = load_config("models.yaml")
+        # Disable models that aren't in qwen-default profile
+        for name in list(legacy["models"].keys()):
+            if name not in ("qwen3.5-27b", "qwen3.5-27b-claude"):
+                legacy["models"][name]["enabled"] = False
+        legacy_dict = yaml.safe_load(generate_compose(legacy))
+
+        profile = load_profile("qwen-default")
+        profile_dict = yaml.safe_load(generate_compose(profile, profile_name="qwen-default"))
+
+        # Strip gateway volumes (they differ by design)
+        legacy_dict["services"]["gateway"].pop("volumes", None)
+        profile_dict["services"]["gateway"].pop("volumes", None)
+
+        assert legacy_dict == profile_dict
