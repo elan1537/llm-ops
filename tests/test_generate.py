@@ -223,3 +223,19 @@ class TestLoadProfile:
             load_profile("Has/Slash")
         with pytest.raises(SystemExit):
             load_profile("UPPER")
+
+
+class TestActiveProfile:
+    def test_write_then_read(self, tmp_path, monkeypatch):
+        from generate import write_active_profile, read_active_profile
+        import generate as gen_module
+        active_path = tmp_path / ".active-profile"
+        monkeypatch.setattr(gen_module, "ACTIVE_PROFILE_PATH", active_path)
+        write_active_profile("foo")
+        assert read_active_profile() == "foo"
+
+    def test_read_missing_returns_none(self, tmp_path, monkeypatch):
+        from generate import read_active_profile
+        import generate as gen_module
+        monkeypatch.setattr(gen_module, "ACTIVE_PROFILE_PATH", tmp_path / "nope")
+        assert read_active_profile() is None

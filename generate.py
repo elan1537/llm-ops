@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
+ACTIVE_PROFILE_PATH = Path(__file__).resolve().parent / ".active-profile"
 _PROFILE_NAME_RE = __import__("re").compile(r"^[a-z0-9][a-z0-9.-]*$")
 
 
@@ -41,6 +42,16 @@ def load_profile(name: str) -> dict:
             print("No profiles available.", file=sys.stderr)
         sys.exit(1)
     return load_config(str(profile_path))
+
+
+def write_active_profile(name: str) -> None:
+    ACTIVE_PROFILE_PATH.write_text(name + "\n")
+
+
+def read_active_profile() -> str | None:
+    if not ACTIVE_PROFILE_PATH.exists():
+        return None
+    return ACTIVE_PROFILE_PATH.read_text().strip() or None
 
 
 def _enabled_models(config: dict) -> dict:
