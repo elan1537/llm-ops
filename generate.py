@@ -184,6 +184,13 @@ def main():
         config = load_profile(args.profile)
         profile_name = args.profile
     elif args.config:
+        print(
+            f"Warning: --config is a legacy escape hatch. The generated docker-compose.yml "
+            f"will mount ./models.yaml in the gateway container regardless of the path you "
+            f"provided ({args.config}), so the gateway will likely fail to start. Prefer "
+            f"creating a named profile under profiles/ instead.",
+            file=sys.stderr,
+        )
         config = load_config(args.config)
     else:
         active = read_active_profile()

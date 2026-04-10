@@ -44,9 +44,22 @@ snapshot_download('Qwen/Qwen3.5-27B', local_dir='<MODEL_BASE_PATH>/Qwen3.5-27B')
 "
 ```
 
-### 3. Configure
+### 3. Pick or create a profile
 
-Edit `models.yaml` to match your hardware:
+Serving configurations live in `profiles/` — each `*.yaml` file is a complete, named setup. List what's available:
+
+```bash
+python generate.py --list
+# exaone-4.5-33b
+# gemma-nemotron
+# qwen-122b
+# qwen-35b-claude
+# qwen-default
+```
+
+The bundled profiles target a 4×A100 layout. To adjust GPUs, VRAM, or paths, edit the relevant file under `profiles/` or copy one as a starting point for a new profile. See `profiles/README.md` for authoring guidance.
+
+Each profile has the same schema:
 
 ```yaml
 global:
@@ -84,8 +97,8 @@ cp .env.example .env
 ### 5. Generate & Start
 
 ```bash
-# Generate docker-compose.yml from models.yaml
-python generate.py --config models.yaml --output docker-compose.yml
+# Generate docker-compose.yml from a profile
+python generate.py --profile qwen-default
 
 # Start all services
 docker compose up -d
@@ -94,11 +107,13 @@ docker compose up -d
 curl http://localhost:8000/health
 ```
 
+The active profile is remembered in `.active-profile` (gitignored). Running `python generate.py` with no arguments regenerates from the last-used profile. Use `python generate.py --current` to check which one that is.
+
 ## Configuration
 
-### models.yaml
+### Profiles
 
-Single source of truth for all model configurations. `generate.py` reads this and produces `docker-compose.yml`.
+Each file in `profiles/` is a complete, self-contained serving configuration. `generate.py --profile <name>` reads one and emits `docker-compose.yml`. Switching between model sets means picking a different profile — previous configs stay on disk as their own files, not as commented-out entries.
 
 Key fields per model:
 | Field | Description |
@@ -293,8 +308,9 @@ python -m benchmark.analyze benchmark/results/<file>.json
 
 ```
 .
-├── models.yaml          # Model configuration (source of truth)
-├── generate.py          # YAML → docker-compose.yml generator
+├── profiles/            # Model serving configurations (one YAML per profile)
+├── docker/              # Custom vLLM image definitions (e.g. EXAONE)
+├── generate.py          # profile → docker-compose.yml generator
 ├── gateway/             # FastAPI proxy service
 │   ├── main.py
 │   └── Dockerfile
@@ -314,8 +330,11 @@ python -m benchmark.analyze benchmark/results/<file>.json
 ## Management
 
 ```bash
-# Start services
+# Start services (uses last active profile, or --profile <name>)
 python generate.py && docker compose up -d
+
+# Switch profiles
+python generate.py --profile gemma-nemotron && docker compose up -d
 
 # Stop services
 docker compose down
@@ -323,10 +342,13 @@ docker compose down
 # View logs
 docker logs -f <container-name>
 
-# Add/change models: edit models.yaml, then
-python generate.py && docker compose up -d
+# Check which profile is active
+python generate.py --current
 
-# Restart gateway after config change
+# List available profiles
+python generate.py --list
+
+# Restart gateway after profile switch
 docker restart llm-gateway
 ```
 
