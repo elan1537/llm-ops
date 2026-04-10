@@ -1,0 +1,41 @@
+global:
+  model_base_path: /home/separk/workspace/pungkook/models
+  vllm_image: vllm/vllm-openai:latest
+  gateway_port: 8000
+  api_key: ""
+
+models:
+  # TODO: confirm exact HuggingFace IDs and local model_path values before first run.
+  gemma4-31b-it:
+    enabled: true
+    model_id: google/gemma-4-31b-it
+    model_path: gemma-4-31b-it
+    port: 8001
+    gpus: [0, 1]
+    tensor_parallel: 2
+    dtype: bfloat16
+    quantization: null
+    max_model_len: 65536
+    gpu_memory_utilization: 0.92
+    max_num_seqs: 64
+    max_num_batched_tokens: 65536
+    swap_space: 8
+    extra_args:
+      - "--trust-remote-code"
+
+  nemotron-nano:
+    enabled: true
+    model_id: nvidia/Nemotron-Nano
+    model_path: Nemotron-Nano
+    port: 8002
+    gpus: [2]
+    tensor_parallel: 1
+    dtype: bfloat16
+    quantization: null
+    max_model_len: 32768
+    gpu_memory_utilization: 0.92
+    max_num_seqs: 64
+    max_num_batched_tokens: 32768
+    swap_space: 4
+    extra_args:
+      - "--trust-remote-code"

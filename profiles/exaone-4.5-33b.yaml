@@ -1,0 +1,30 @@
+global:
+  model_base_path: /home/separk/workspace/pungkook/models
+  # Custom image — build first with: docker build -t vllm-exaone:latest docker/vllm-exaone/
+  vllm_image: vllm-exaone:latest
+  gateway_port: 8000
+  api_key: ""
+
+models:
+  exaone-4.5-33b:
+    enabled: true
+    model_id: LGAI-EXAONE/EXAONE-4.5-33B
+    model_path: EXAONE-4.5-33B
+    port: 8001
+    gpus: [0, 1]
+    tensor_parallel: 2
+    dtype: bfloat16
+    quantization: null
+    # HF advertises 262144 but 33B BF16 weights leave little KV-cache headroom
+    # on 2x A100-40GB. 64K is conservative; tune upward after observing usage.
+    max_model_len: 65536
+    gpu_memory_utilization: 0.92
+    max_num_seqs: 32
+    max_num_batched_tokens: 65536
+    swap_space: 8
+    extra_args:
+      - "--trust-remote-code"
+      - "--reasoning-parser=qwen3"
+      - "--enable-auto-tool-choice"
+      - "--tool-call-parser=hermes"
+      - '--limit-mm-per-prompt={"image":10}'
