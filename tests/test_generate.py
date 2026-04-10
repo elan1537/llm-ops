@@ -306,22 +306,55 @@ class TestCLI:
 
 
 class TestMigrationRegression:
-    def test_qwen_default_profile_matches_models_yaml(self):
-        """Loading qwen-default.yaml produces the same services dict as models.yaml,
-        ignoring the gateway volume mount which intentionally differs."""
-        from generate import load_config, load_profile, generate_compose
-        legacy = load_config("models.yaml")
-        # Disable models that aren't in qwen-default profile
-        for name in list(legacy["models"].keys()):
-            if name not in ("qwen3.5-27b", "qwen3.5-27b-claude"):
-                legacy["models"][name]["enabled"] = False
-        legacy_dict = yaml.safe_load(generate_compose(legacy))
-
+    def test_qwen_default_profile_matches_legacy_shape(self):
+        """Loading qwen-default.yaml produces the same services dict as the
+        pre-migration models.yaml shape, ignoring the gateway volume mount."""
+        from generate import load_profile, generate_compose
+        legacy_data = {
+            "global": {
+                "model_base_path": "/home/separk/workspace/pungkook/models",
+                "vllm_image": "vllm/vllm-openai:latest",
+                "gateway_port": 8000,
+                "api_key": "",
+            },
+            "models": {
+                "qwen3.5-27b": {
+                    "enabled": True,
+                    "model_id": "Qwen/Qwen3.5-27B",
+                    "model_path": "Qwen3.5-27B",
+                    "port": 8001,
+                    "gpus": [0, 1],
+                    "tensor_parallel": 2,
+                    "dtype": "bfloat16",
+                    "quantization": None,
+                    "max_model_len": 131072,
+                    "gpu_memory_utilization": 0.92,
+                    "max_num_seqs": 64,
+                    "max_num_batched_tokens": 131072,
+                    "swap_space": 8,
+                    "extra_args": ["--trust-remote-code", '--limit-mm-per-prompt={"image":10}'],
+                },
+                "qwen3.5-27b-claude": {
+                    "enabled": True,
+                    "model_id": "Jackrong/Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled",
+                    "model_path": "Qwen3.5-27B-Claude-Distilled",
+                    "port": 8002,
+                    "gpus": [2],
+                    "tensor_parallel": 1,
+                    "dtype": "bfloat16",
+                    "quantization": None,
+                    "max_model_len": 32768,
+                    "gpu_memory_utilization": 0.92,
+                    "max_num_seqs": 64,
+                    "max_num_batched_tokens": 32768,
+                    "swap_space": 4,
+                    "extra_args": ["--trust-remote-code", '--limit-mm-per-prompt={"image":5}'],
+                },
+            },
+        }
+        legacy_dict = yaml.safe_load(generate_compose(legacy_data))
         profile = load_profile("qwen-default")
         profile_dict = yaml.safe_load(generate_compose(profile, profile_name="qwen-default"))
-
-        # Strip gateway volumes (they differ by design)
         legacy_dict["services"]["gateway"].pop("volumes", None)
         profile_dict["services"]["gateway"].pop("volumes", None)
-
         assert legacy_dict == profile_dict
