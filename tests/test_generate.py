@@ -253,3 +253,81 @@ class TestActiveProfile:
         import generate as gen_module
         monkeypatch.setattr(gen_module, "ACTIVE_PROFILE_PATH", tmp_path / "nope")
         assert read_active_profile() is None
+
+
+class TestCLI:
+    def _setup_profiles(self, tmp_path, monkeypatch):
+        import generate as gen_module
+        profiles_dir = tmp_path / "profiles"
+        profiles_dir.mkdir()
+        data = {
+            "global": {"model_base_path": str(tmp_path / "models"), "vllm_image": "vllm/vllm-openai:latest", "gateway_port": 8000, "api_key": ""},
+            "models": {"m": {"enabled": True, "model_id": "org/m", "model_path": "m", "port": 8001, "gpus": [0], "tensor_parallel": 1, "dtype": "bfloat16", "quantization": None, "max_model_len": 8192, "gpu_memory_utilization": 0.9, "max_num_seqs": 64, "max_num_batched_tokens": 8192, "swap_space": 4, "extra_args": []}},
+        }
+        (profiles_dir / "alpha.yaml").write_text(yaml.dump(data))
+        (profiles_dir / "beta.yaml").write_text(yaml.dump(data))
+        (tmp_path / "models").mkdir()
+        (tmp_path / "models" / "m").mkdir()
+        active = tmp_path / ".active-profile"
+        monkeypatch.setattr(gen_module, "PROFILES_DIR", profiles_dir)
+        monkeypatch.setattr(gen_module, "ACTIVE_PROFILE_PATH", active)
+        return profiles_dir, active
+
+    def test_profile_flag_writes_active_and_compose(self, tmp_path, monkeypatch):
+        from generate import main
+        _, active = self._setup_profiles(tmp_path, monkeypatch)
+        output = tmp_path / "compose.yml"
+        monkeypatch.setattr("sys.argv", ["generate.py", "--profile", "alpha", "--output", str(output)])
+        main()
+        assert active.read_text().strip() == "alpha"
+        parsed = yaml.safe_load(output.read_text())
+        assert "./profiles/alpha.yaml:/app/models.yaml:ro" in parsed["services"]["gateway"]["volumes"]
+
+    def test_no_args_uses_active_profile(self, tmp_path, monkeypatch):
+        from generate import main
+        _, active = self._setup_profiles(tmp_path, monkeypatch)
+        active.write_text("beta\n")
+        output = tmp_path / "compose.yml"
+        monkeypatch.setattr("sys.argv", ["generate.py", "--output", str(output)])
+        main()
+        parsed = yaml.safe_load(output.read_text())
+        assert "./profiles/beta.yaml:/app/models.yaml:ro" in parsed["services"]["gateway"]["volumes"]
+
+    def test_no_args_no_active_errors(self, tmp_path, monkeypatch, capsys):
+        from generate import main
+        self._setup_profiles(tmp_path, monkeypatch)
+        monkeypatch.setattr("sys.argv", ["generate.py", "--output", str(tmp_path / "compose.yml")])
+        with pytest.raises(SystemExit):
+            main()
+        err = capsys.readouterr().err
+        assert "alpha" in err and "beta" in err
+
+    def test_list_prints_profiles(self, tmp_path, monkeypatch, capsys):
+        from generate import main
+        self._setup_profiles(tmp_path, monkeypatch)
+        monkeypatch.setattr("sys.argv", ["generate.py", "--list"])
+        main()
+        out = capsys.readouterr().out
+        assert "alpha" in out and "beta" in out
+
+    def test_current_prints_active(self, tmp_path, monkeypatch, capsys):
+        from generate import main
+        _, active = self._setup_profiles(tmp_path, monkeypatch)
+        active.write_text("alpha\n")
+        monkeypatch.setattr("sys.argv", ["generate.py", "--current"])
+        main()
+        assert "alpha" in capsys.readouterr().out
+
+    def test_current_when_no_active_errors(self, tmp_path, monkeypatch):
+        from generate import main
+        self._setup_profiles(tmp_path, monkeypatch)
+        monkeypatch.setattr("sys.argv", ["generate.py", "--current"])
+        with pytest.raises(SystemExit):
+            main()
+
+    def test_profile_and_config_mutually_exclusive(self, tmp_path, monkeypatch):
+        from generate import main
+        self._setup_profiles(tmp_path, monkeypatch)
+        monkeypatch.setattr("sys.argv", ["generate.py", "--profile", "alpha", "--config", "models.yaml"])
+        with pytest.raises(SystemExit):
+            main()
