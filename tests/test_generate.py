@@ -140,6 +140,20 @@ class TestGenerateCompose:
         parsed = yaml.safe_load(generate_compose(config))
         assert "disabled-model" not in parsed["services"]
 
+    def test_gateway_mount_uses_active_profile_path(self):
+        from generate import generate_compose
+        config = self._base_config()
+        compose_yaml = generate_compose(config, profile_name="qwen-default")
+        parsed = yaml.safe_load(compose_yaml)
+        volumes = parsed["services"]["gateway"]["volumes"]
+        assert "./profiles/qwen-default.yaml:/app/models.yaml:ro" in volumes
+
+    def test_gateway_mount_falls_back_to_models_yaml_when_no_profile(self):
+        from generate import generate_compose
+        parsed = yaml.safe_load(generate_compose(self._base_config()))
+        volumes = parsed["services"]["gateway"]["volumes"]
+        assert "./models.yaml:/app/models.yaml:ro" in volumes
+
 class TestEndToEnd:
     def test_full_pipeline_with_real_config(self):
         """Test with the actual models.yaml from the project."""

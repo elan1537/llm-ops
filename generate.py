@@ -96,7 +96,7 @@ def _build_vllm_command(model_name: str, model: dict, base_path: str) -> list[st
     return cmd
 
 
-def generate_compose(config: dict) -> str:
+def generate_compose(config: dict, profile_name: str | None = None) -> str:
     global_cfg = config["global"]
     models = _enabled_models(config)
     base_path = global_cfg["model_base_path"]
@@ -137,7 +137,11 @@ def generate_compose(config: dict) -> str:
         "build": "./gateway",
         "container_name": "llm-gateway",
         "ports": [f"{global_cfg['gateway_port']}:8000"],
-        "volumes": ["./models.yaml:/app/models.yaml:ro"],
+        "volumes": [
+            f"./profiles/{profile_name}.yaml:/app/models.yaml:ro"
+            if profile_name
+            else "./models.yaml:/app/models.yaml:ro"
+        ],
         "depends_on": list(models.keys()),
         "restart": "unless-stopped",
         "logging": {
